@@ -5,6 +5,7 @@ import pickle
 import random
 import time
 import zipfile
+import shutil
 
 from huggingface_hub import hf_hub_download
 from pathlib import Path
@@ -31,38 +32,88 @@ BASE_DIR = Path(__file__).resolve().parent
 IMAGES_DIR = BASE_DIR / "images"
 STYLES_PATH = BASE_DIR / "styles.csv"
 
+# Hugging Face Repository
+HF_REPO_ID = "mustafa-can-s-tech/fashion-recommendation-system-resnet50"
+DATA_DIR = BASE_DIR / "model_data"
+DATA_DIR.mkdir(exist_ok=True)
+
+
 @st.cache_resource
 def ensure_images_folder():
 
     image_dir = BASE_DIR / "images"
+    image_dir.mkdir(parents=True, exist_ok=True)
 
-    # Görseller zaten varsa tekrar indirme
-    if image_dir.exists() and any(image_dir.glob("*.jpg")):
+    # Daha önce bütün görseller çıkartılmışsa tekrar indirme
+    existing_count = sum(
+        1 for p in image_dir.iterdir()
+        if p.is_file() and p.suffix.lower() == ".jpg"
+    )
+
+    if existing_count >= 44441:
         return image_dir
 
-    # Hugging Face'ten ZIP dosyasını indir
+    st.info("Downloading and extracting product images...")
+
+    # Hugging Face ZIP dosyasını indir
     zip_path = hf_hub_download(
         repo_id=HF_REPO_ID,
         filename="images.zip",
         repo_type="model"
     )
 
-    # ZIP dosyasını proje dizinine çıkart
-    with zipfile.ZipFile(zip_path, "r") as zip_ref:
-        zip_ref.extractall(BASE_DIR)
+    extracted_count = 0
 
-    # Klasörün oluştuğunu kontrol et
-    if not image_dir.exists() or not any(image_dir.glob("*.jpg")):
+    with zipfile.ZipFile(zip_path, "r") as zip_ref:
+
+        # ZIP içerisindeki JPG dosyalarını bul
+        image_members = [
+            info for info in zip_ref.infolist()
+            if not info.is_dir()
+            and info.filename.replace("\\", "/").lower().endswith(".jpg")
+        ]
+
+        if not image_members:
+            raise ValueError(
+                f"No JPG images found in ZIP. "
+                f"First files: {zip_ref.namelist()[:10]}"
+            )
+
+        for info in image_members:
+
+            # Windows yol ayırıcılarını Linux formatına dönüştür
+            normalized_path = info.filename.replace("\\", "/")
+
+            # Dosya adını al, klasör yapısını kullanma
+            filename = normalized_path.rsplit("/", 1)[-1]
+
+            if not filename:
+                continue
+
+            target_path = image_dir / filename
+
+            # Görseli doğrudan images klasörüne çıkart
+            with zip_ref.open(info) as source:
+                with open(target_path, "wb") as destination:
+                    shutil.copyfileobj(source, destination)
+
+            extracted_count += 1
+
+    # Sonucu kontrol et
+    final_count = sum(
+        1 for p in image_dir.iterdir()
+        if p.is_file() and p.suffix.lower() == ".jpg"
+    )
+
+    print("Extracted images:", extracted_count)
+    print("Total images:", final_count)
+
+    if final_count < 44441:
         raise FileNotFoundError(
-            "Images folder could not be extracted correctly."
+            f"Expected 44441 images, but found {final_count}."
         )
 
     return image_dir
-
-# Hugging Face Repository
-HF_REPO_ID = "mustafa-can-s-tech/fashion-recommendation-system-resnet50"
-DATA_DIR = BASE_DIR / "model_data"
-DATA_DIR.mkdir(exist_ok=True)
 
 TOP_N = 5           # Number of recommendations
 PAGE_SIZE = 10      # Thumbnails per gallery page (2 rows x 5)
