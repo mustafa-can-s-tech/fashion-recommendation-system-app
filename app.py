@@ -29,10 +29,35 @@ st.set_page_config(
 
 BASE_DIR = Path(__file__).resolve().parent
 IMAGES_DIR = BASE_DIR / "images"
-FEATURES_PATH = BASE_DIR / "Images_features.pkl"
-FILENAMES_PATH = BASE_DIR / "filenames.pkl"
-NEIGHBORS_PATH = BASE_DIR / "neighbors.pkl"
 STYLES_PATH = BASE_DIR / "styles.csv"
+
+@st.cache_resource
+def ensure_images_folder():
+
+    image_dir = BASE_DIR / "images"
+
+    # Görseller zaten varsa tekrar indirme
+    if image_dir.exists() and any(image_dir.glob("*.jpg")):
+        return image_dir
+
+    # Hugging Face'ten ZIP dosyasını indir
+    zip_path = hf_hub_download(
+        repo_id=HF_REPO_ID,
+        filename="images.zip",
+        repo_type="model"
+    )
+
+    # ZIP dosyasını proje dizinine çıkart
+    with zipfile.ZipFile(zip_path, "r") as zip_ref:
+        zip_ref.extractall(BASE_DIR)
+
+    # Klasörün oluştuğunu kontrol et
+    if not image_dir.exists() or not any(image_dir.glob("*.jpg")):
+        raise FileNotFoundError(
+            "Images folder could not be extracted correctly."
+        )
+
+    return image_dir
 
 # Hugging Face Repository
 HF_REPO_ID = "mustafa-can-s-tech/fashion-recommendation-system-resnet50"
@@ -340,7 +365,6 @@ def load_model_data():
         "Images_features.pkl",
         "filenames.pkl",
         "neighbors.pkl",
-        "images.zip"
     ]
 
     downloaded_files = {}
@@ -353,11 +377,6 @@ def load_model_data():
             repo_type="model",
             local_dir=str(DATA_DIR)
         )
-
-    # Görselleri ZIP'ten çıkart
-    if not IMAGES_DIR.is_dir():
-        with zipfile.ZipFile(downloaded_files["images.zip"], "r") as zip_ref:
-            zip_ref.extractall(BASE_DIR)
 
     if not IMAGES_DIR.is_dir():
         raise FileNotFoundError(f"Images folder not found: {IMAGES_DIR}")
@@ -483,6 +502,7 @@ def load_catalog(filenames):
 
 try:
 
+    ensure_images_folder()
     image_features, filenames, neighbors = load_model_data()
     catalog, catalog_warning = load_catalog(filenames)
 
