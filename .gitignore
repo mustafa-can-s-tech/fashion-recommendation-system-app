@@ -1,0 +1,25 @@
+# Dataset
+images/
+images.zip
+styles.csv
+16871.jpg
+
+# Model files
+*.pkl
+*.keras
+*.h5
+
+# Jupyter files
+*.ipynb
+.ipynb_checkpoints/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Downloaded model files
+model_data/
+
+# Virtual environments
+venv/
+.venv/
